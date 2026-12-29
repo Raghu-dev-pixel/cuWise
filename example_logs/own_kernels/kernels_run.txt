@@ -1,0 +1,9 @@
+GPU: Tesla T4, 40 SMs
+vec_add_one_block     247.258 ms
+vec_add                 0.848 ms
+transpose_naive         1.349 ms
+transpose_tiled         0.685 ms
+matmul_naive            3.518 ms
+matmul_naive correct: yes
+matmul_tiled            2.179 ms
+matmul_tiled correct: yes

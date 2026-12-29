@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+cuwise_venv/
+
+# Large profiling traces: keep locally or attach to a GitHub release
+traces/*
+!traces/README.md
+*.sqlite
+*.nsys-rep
+*.ncu-rep
+*.qdstrm
+
+# Packaged copies of the app
+*.zip
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.ipynb_checkpoints/

@@ -1,0 +1,5 @@
+gradio>=6.0
+huggingface_hub
+# prebuilt CPU wheels: avoids compiling llama.cpp during the Space build
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+llama-cpp-python
