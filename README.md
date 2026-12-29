@@ -82,18 +82,6 @@ To profile your own program: `nsys profile -o run <your command>`, then `nsys st
 - Nsight Compute inside vLLM needs GPU memory headroom (`gpu_memory_utilization=0.6`); vLLM's Triton attention
   kernel could not be profiled reliably.
 
-## Related
-
-- **vLLM Optima**: an agent that gets vLLM running on a GPU and tunes its serving settings using benchmarks.
-  cuWise explains the GPU behaviour underneath. Next step: let vLLM Optima apply cuWise's suggested settings
-  automatically and re-measure.
-- An upstream vLLM fix found along the way: the FlashAttention fallback on older GPUs is now logged as a one-time
-  warning instead of an error (vllm-project/vllm#63592, merged).
-
-## Earlier version
-
-The July 2025 version (a CLI that sent raw logs to DeepSeek Coder) is kept in [`legacy/`](legacy/NOTE.md).
-
 ## License
 
 MIT, see [LICENSE](LICENSE).
