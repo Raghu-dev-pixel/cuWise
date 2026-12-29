@@ -1,0 +1,6 @@
+name, driver_version, memory.total [MiB]
+Tesla T4, 580.82.07, 15360 MiB
+CPU(s):                                  2
+Model name:                              Intel(R) Xeon(R) CPU @ 2.00GHz
+torch 2.14.0+cu130 | cuda 13.0 | vllm 0.36.0
+model: Qwen/Qwen2.5-7B-Instruct-AWQ | prompts: 8 | greedy decoding | 64 tokens

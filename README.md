@@ -1,142 +1,99 @@
-# cuWise — AI-Powered CUDA Optimization Assistant
+# cuWise
 
-`cuWise` is a lightweight CLI tool that uses a local Large Language Model (LLM) to analyze CUDA kernel profiling logs and suggest performance optimizations — **completely offline and private**.
+**cuWise turns GPU profiling output into a short, plain-English answer: where the time goes, why, and what to change.**
 
-Whether you're profiling unoptimized GPU code or exploring kernel bottlenecks, cuWise generates intelligent insights and code suggestions using models like TinyLLaMA or DeepSeek Coder — no internet, no API keys required.
+NVIDIA's profilers record everything, which is what makes them powerful, and also what makes them slow to read.
+Answering "why is my inference slow?" usually means reading several reports and cross-checking them. cuWise
+encodes those expert steps as rules. A small local LLM rewrites the verdicts in simple words.
 
----
+## What it does
 
-## Why cuWise?
+Upload any mix of these (or a `.zip` of a logs folder):
 
-Traditional CUDA profiling tools like Nsight Systems and `nvprof` provide detailed performance metrics, but interpreting those logs requires domain expertise. cuWise simplifies this by using LLMs to:
+| Input | cuWise shows |
+|---|---|
+| **Nsight Systems** trace (`.sqlite`) | Framework (PyTorch / Hugging Face, vLLM, TensorRT, custom CUDA) and GPU, GPU busy vs idle, launches per token, CUDA graphs, the slowest kernels, the main limit and what to do, and **ready-to-run Nsight Compute commands** for the kernels that matter |
+| **Nsight Compute** export (`.csv`) | Per kernel: limited by memory, math, latency or too little work; occupancy and its limit; access-pattern problems; library kernels get workload advice, your own kernels get code advice |
+| **compute-sanitizer** output (`.txt`) + your `.cu` source | Out-of-bounds accesses and races, with the exact source line and the fix (shown first: correctness before speed) |
+| **PyTorch profiler** table (`.txt`) | CPU vs GPU time |
+| Several runs | Side-by-side speed, and whether a speedup came from removed idle time or faster kernels |
 
-- Identify performance bottlenecks (e.g. low occupancy, memory divergence)
-- Suggest improvements (e.g. shared memory use, better grid/block config)
-- Recommend optimized code snippets
-- Estimate potential performance gains
-- Explain in developer-friendly language
+Design:
+- **The code computes every number.** The local LLM only sees verified findings, one run at a time, and its text is
+  dropped if it contains a number that wasn't measured.
+- **Everything runs on the CPU.** The LLM runs with llama.cpp (Qwen2.5-3B-Instruct, 4-bit GGUF). No API key, no GPU,
+  and logs stay on the machine running cuWise.
+- **Every suggestion states its trade-off,** for example a bigger batch raises throughput but each user waits longer.
 
----
+## Results
 
----
+On Qwen2.5-7B-Instruct-AWQ on a T4, cuWise's suggestions, applied one at a time:
 
-## 🔍 cuWise vs Other Tools
+| Step | Tokens/s | What cuWise found |
+|---|---|---|
+| vLLM eager | 109 | GPU idle 65%, 644 launches per token → use CUDA graphs |
+| CUDA graphs | 301 (2.8×) | GPU 99% busy; the 4-bit Marlin GEMM is latency-bound (one block per SM, 25% occupancy) → bigger batch |
+| Batch 64 | 794 (**7.3× in total**) | Compute-bound: further batching stops helping |
 
-cuWise is a **focused, offline CUDA optimization assistant**. Here's how it compares with other approaches:
+On own CUDA kernels, cuWise names the bottleneck and the code change: 1 block on 40 SMs (fix: 292×), uncoalesced
+transpose writes (shared tile: 2.0×), matrix multiply without shared memory (tiling: 1.6×, then register tiling), and
+compute-sanitizer's out-of-bounds read and race, each with the exact source line.
 
-| Feature                                 | **cuWise (This Tool)**                           | **Local LLM (e.g., DeepSeek manually)**        | **ChatGPT / Copilot**                        |
-|-----------------------------------------|--------------------------------------------------|------------------------------------------------|----------------------------------------------|
-| Offline and private                     | Yes                                              | Yes (if self-hosted)                           | No                                           |
-| Accepts `.cu` files + profiling logs    | Yes – directly parsed                            | No – manual input required                     | No – manual input required                   |
-| Domain-specific prompting               | Yes – CUDA-optimized prompts built-in            | No – prompts must be crafted manually          | No – general-purpose responses               |
-| Command-line automation                 | Yes – designed for CLI use                       | No – interactive only                          | No – chat-based only                         |
-| Code + performance suggestions          | Yes – revised kernel code and tuning tips        | Partial – depends on prompt quality            | Sometimes                                    |
-| Handles long profiling logs             | Yes – safe truncation built in                   | No – risk of overflow                          | Yes (with token limits)                      |
-| Hardware-aware insights                 | Yes – parses GPU info from logs                  | No                                             | No                                           |
-| API key required                        | No – works fully offline                         | No (for local models)                          | Yes – OpenAI or GitHub login required        |
-| Best suited for                         | CUDA developers seeking repeatable optimization  | ML researchers experimenting with local models | General coding help and suggestions          |
+Full numbers, including Qwen2.5-0.5B on CPU, Hugging Face and vLLM: [`docs/results.md`](docs/results.md).
 
+## Repository layout
 
----
+```
+app/            the cuWise web app (Gradio): app.py, cuwise_core.py (analysis), cuwise_view.py (page)
+notebooks/      Colab notebooks that produced the logs, numbered in order
+  01_cpu_vs_gpu_huggingface          Qwen2.5-0.5B: CPU vs GPU with Hugging Face, Nsight Compute on 3 kernels
+  02_vllm_qwen0.5b_eager_vs_graphs   vLLM eager vs CUDA graphs
+  03_vllm_qwen7b_awq_eager_vs_graphs Qwen2.5-7B-AWQ, eager vs CUDA graphs
+  04_ncu_marlin_kernel               Nsight Compute on vLLM's 4-bit Marlin kernel
+  05_batch_size_sweep                batch 8 → 128, checking cuWise's advice
+  06_own_cuda_kernels                own CUDA kernels (slow/fast pairs) + compute-sanitizer
+kernels/        kernels.cu (3 slow/fast pairs), buggy.cu (2 bugs for compute-sanitizer)
+example_logs/   small logs to try cuWise with
+docs/           results.md (all measurements), study_notes.md
+traces/         full traces (not in git, see traces/README.md)
+```
 
-## Features
-
-- **Offline Inference** — zero cloud usage
-- **Log + Code Input** — combines kernel logs and `.cu` files
-- **Actionable Suggestions** — performance + code insights
-- **LLM-Powered** — supports GGUF models (e.g., DeepSeek Coder, TinyLLaMA)
-- **Readable Output** — results printed + saved as `.txt`
-
----
-
-## Installation
-
-### Prerequisites
-
-- Python 3.8+
-- WSL2 or Linux (Windows works via WSL2)
-- `llama-cpp-python` installed
-- CUDA-compatible logs (`nvprof`, Nsight, or manual)
-- GGUF quantized model (e.g., `*.Q4_K_M.gguf`)
-
----
-
-### Usage
+## Run it
 
 ```bash
-- git clone https://github.com/yourusername/cuWise.git
-- cd cuWise
-- pip install llama-cpp-python
-- Download a GGUF Model and place it in the same directory as the cuWise.py file.
-- Make it executable.
-  chmod +x cuWise.py
-- Run the cuWise application along the profiling log.
-  ./cuWise.py --log cuwise_input.txt
+cd app
+pip install -r requirements.txt      # Python 3.10+
+python app.py                        # opens on http://127.0.0.1:7860
 ```
 
-### Sample Output1
-```
-    -  **Performance Gain Estimation:** ...
+The first summary downloads the local model (about 2 GB). Use another GGUF model with the environment variables
+`CUWISE_MODEL_REPO` and `CUWISE_MODEL_FILE`. The `app/` folder can be uploaded as is to a Hugging Face Space
+(Gradio SDK, free CPU hardware).
 
-    **Issue Identified:** The kernel is utilizing only one thread and one block. This is inefficient as it does not utilize the GPU's full potential.
+To profile your own program: `nsys profile -o run <your command>`, then `nsys stats run.nsys-rep` and upload
+`run.sqlite`. cuWise then suggests the Nsight Compute commands for the slowest kernels.
 
-    **Optimization Suggestion:** To optimize this kernel, we can launch multiple threads in the kernel and divide the workload among them. We can do this by changing the kernel launch configuration to use a grid of blocks and blocks of threads.
+## Limits
 
-    **Code Example:**
-    ```cpp
-    // Use grid of blocks and blocks of threads
-    dim3 gridSize(10, 1, 1);  // 10 blocks
-    dim3 blockSize(256, 1, 1);  // each block with 256 threads
-    add<<<gridSize, blockSize>>>(N, x, y);
-    ```
-    This will give us more parallelism and can potentially speed up our computation.
+- Tested on a Tesla T4 with Qwen2.5-0.5B and Qwen2.5-7B-AWQ (Hugging Face and vLLM) and with own CUDA kernels
+  (vector add, transpose, matrix multiply, plus compute-sanitizer). Other GPUs and TensorRT-LLM are not tested yet.
+- The advice comes from rules: it covers the common bottlenecks well, but can miss an unusual one. Unknown kernel
+  names can be misclassified until they are added to the rules.
+- Nsight Compute inside vLLM needs GPU memory headroom (`gpu_memory_utilization=0.6`); vLLM's Triton attention
+  kernel could not be profiled reliably.
 
-    **Performance Gain Estimation:** The potential performance gain is based on the number of threads and blocks we launch. The more threads and blocks we launch, the more parallel operations we can perform, potentially leading to a speedup. However, the exact performance gain can only be accurately measured by profiling the optimized kernel.
+## Related
 
-    Please note that while this analysis provides a general direction on how to optimize this kernel, the actual performance gains can vary depending on the specific configuration of the GPU, the size of the arrays, and the specific hardware architecture of the GPU.
-```
-### Sample Output2
-```
-    -  **Performance Gain Estimation:** ...
+- **vLLM Optima**: an agent that gets vLLM running on a GPU and tunes its serving settings using benchmarks.
+  cuWise explains the GPU behaviour underneath. Next step: let vLLM Optima apply cuWise's suggested settings
+  automatically and re-measure.
+- An upstream vLLM fix found along the way: the FlashAttention fallback on older GPUs is now logged as a one-time
+  warning instead of an error (vllm-project/vllm#63592, merged).
 
-    **Issue Identified:** The kernel is using a large amount of shared memory (49152 bytes). This is more than the maximum amount of shared memory available on the Tesla T4 GPU, which is 48KB. This could lead to bank conflicts and slow memory access.
+## Earlier version
 
-    **Optimization Suggestion:** To reduce the amount of shared memory used, we could use shared memory to store a subset of the input arrays. This would allow each thread to access its own elements of the input arrays, avoiding bank conflicts.
+The July 2025 version (a CLI that sent raw logs to DeepSeek Coder) is kept in [`legacy/`](legacy/NOTE.md).
 
-    **Code Example (if applicable):**
-    ```cpp
-    // Kernel with shared memory optimization
-    __global__
-    void add(int n, float* x, float* y)
-    {
-        __shared__ float x_shared[256];
-        __shared__ float y_shared[256];
+## License
 
-        int i = blockIdx.x * blockDim.x + threadIdx.x;
-        if (i < n) {
-            x_shared[threadIdx.x] = x[i];
-            y_shared[threadIdx.x] = y[i];
-            __syncthreads();
-            if (i < n)
-                y[i] = x_shared[threadIdx.x] + y_shared[threadIdx.x];
-            __syncthreads();
-        }
-    }
-    ```
-
-    **Performance Gain Estimation:** This change should result in improved memory access patterns and reduced memory traffic, potentially leading to improved performance. However, the exact performance gain will depend on the specific characteristics of the input data.
-
-    **Note:** The optimized kernel assumes that the array size (N) is a multiple of the block size (256 threads). If this is not the case, some threads will need to access elements outside the allocated shared memory.
-
-    **Note:** The shared memory optimization is a simple example of how shared memory can be used to reduce memory traffic and improve memory access patterns. In some cases, more sophisticated memory access patterns or data layout changes may be needed to fully leverage shared memory.
-```
-### Roadmap
- - Log + Kernel File Input
-
- - Offline LLM Support
-
- - Summary Output File
-
- - Nsight .nvvp Parser
-
- - GUI or VSCode Plugin (planned)
+MIT, see [LICENSE](LICENSE).

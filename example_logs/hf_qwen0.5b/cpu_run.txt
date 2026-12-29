@@ -1,0 +1,5 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/290 [00:00<?, ?it/s]Loading weights:   0%|          | 1/290 [00:00<01:47,  2.70it/s]Loading weights:  47%|████▋     | 135/290 [00:00<00:00, 372.93it/s]Loading weights:  73%|███████▎  | 213/290 [00:00<00:00, 421.34it/s]Loading weights:  96%|█████████▌| 279/290 [00:00<00:00, 448.06it/s]Loading weights: 100%|██████████| 290/290 [00:00<00:00, 375.63it/s]
+USDT:2026-12-28 04:27:27 1016:1016 SyncActivityProfilerHandler.cpp:39] profiler_start
+USDT:2026-12-28 04:27:41 1016:1016 SyncActivityProfilerHandler.cpp:46] profiler_stop
+cpu: 160 tokens in 13.76 s = 11.6 tokens/s

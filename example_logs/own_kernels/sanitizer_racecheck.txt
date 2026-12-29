@@ -1,0 +1,7 @@
+========= COMPUTE-SANITIZER
+========= Error: Race reported between Read access at reduce_missing_sync(const float *, float *, int)+0x140 in buggy.cu:18
+=========     and Write access at reduce_missing_sync(const float *, float *, int)+0xd0 in buggy.cu:15 [2304 hazards]
+=========     and Write access at reduce_missing_sync(const float *, float *, int)+0x160 in buggy.cu:18 [2288 hazards]
+========= 
+launches: no error
+========= RACECHECK SUMMARY: 1 hazard displayed (1 error, 0 warnings)
