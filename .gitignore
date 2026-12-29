@@ -6,7 +6,8 @@ venv/
 cuwise_venv/
 
 # Large profiling traces: keep locally or attach to a GitHub release
-traces/
+traces/*
+!traces/README.md
 *.sqlite
 *.nsys-rep
 *.ncu-rep
