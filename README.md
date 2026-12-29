@@ -33,7 +33,7 @@ On Qwen2.5-7B-Instruct-AWQ on a T4, cuWise's suggestions, applied one at a time:
 |---|---|---|
 | vLLM eager | 109 | GPU idle 65%, 644 launches per token → use CUDA graphs |
 | CUDA graphs | 301 (2.8×) | GPU 99% busy; the 4-bit Marlin GEMM is latency-bound (one block per SM, 25% occupancy) → bigger batch |
-| Batch 64 | 794 (**7.3× in total**) | Compute-bound: further batching stops helping |
+| Batch 64 | 794 (**7.3× in total**) | Batch 128 adds only 4% (827) while each step takes 2× longer: stop here |
 
 On own CUDA kernels, cuWise names the bottleneck and the code change: 1 block on 40 SMs (fix: 292×), uncoalesced
 transpose writes (shared tile: 2.0×), matrix multiply without shared memory (tiling: 1.6×, then register tiling), and
