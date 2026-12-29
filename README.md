@@ -6,6 +6,8 @@ NVIDIA's profilers record everything, which is what makes them powerful, and als
 Answering "why is my inference slow?" usually means reading several reports and cross-checking them. cuWise
 encodes those expert steps as rules. A small local LLM rewrites the verdicts in simple words.
 
+![cuWise analysing two vLLM runs of Qwen2.5-7B-AWQ: eager vs CUDA graphs](docs/images/app_overview.png)
+
 ## What it does
 
 Upload any mix of these (or a `.zip` of a logs folder):
@@ -35,11 +37,26 @@ On Qwen2.5-7B-Instruct-AWQ on a T4, cuWise's suggestions, applied one at a time:
 | CUDA graphs | 301 (2.8×) | GPU 99% busy; the 4-bit Marlin GEMM is latency-bound (one block per SM, 25% occupancy) → bigger batch |
 | Batch 64 | 794 (**7.3× in total**) | Batch 128 adds only 4% (827) while each step takes 2× longer: stop here |
 
+<img src="docs/images/results_chart.png" alt="Tokens per second after each cuWise suggestion: 109, 301, 794" width="720">
+
 On own CUDA kernels, cuWise names the bottleneck and the code change: 1 block on 40 SMs (fix: 292×), uncoalesced
 transpose writes (shared tile: 2.0×), matrix multiply without shared memory (tiling: 1.6×, then register tiling), and
 compute-sanitizer's out-of-bounds read and race, each with the exact source line.
 
 Full numbers, including Qwen2.5-0.5B on CPU, Hugging Face and vLLM: [`docs/results.md`](docs/results.md).
+
+## What the kernel close-ups look like
+
+<table>
+<tr>
+<td width="50%"><b>vLLM's 4-bit Marlin GEMM</b> (library kernel → workload advice)<br><img src="docs/images/kernel_marlin.png" alt="Marlin kernel: waiting on memory, one block per SM"></td>
+<td width="50%"><b>Own tiled matrix multiply</b> (own kernel → code advice)<br><img src="docs/images/kernel_matmul_tiled.png" alt="matmul_tiled: on-chip bound, next step register tiling"></td>
+</tr>
+<tr>
+<td width="50%"><b>One block on a 40-SM GPU</b><br><img src="docs/images/kernel_too_few_blocks.png" alt="vec_add_one_block: too few blocks"></td>
+<td width="50%"><b>compute-sanitizer: bugs first, with the source line</b><br><img src="docs/images/correctness.png" alt="Race condition at line 18 and out-of-bounds read at line 8"></td>
+</tr>
+</table>
 
 ## Repository layout
 
@@ -54,7 +71,7 @@ notebooks/      Colab notebooks that produced the logs, numbered in order
   06_own_cuda_kernels                own CUDA kernels (slow/fast pairs) + compute-sanitizer
 kernels/        kernels.cu (3 slow/fast pairs), buggy.cu (2 bugs for compute-sanitizer)
 example_logs/   small logs to try cuWise with
-docs/           results.md (all measurements), study_notes.md
+docs/           results.md (all measurements), study_notes.md, images/ (screenshots for this README)
 traces/         full traces (not in git, see traces/README.md)
 ```
 
